@@ -1,0 +1,218 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Apollo Cloud — compila e EMPACOTA o app macOS (Apple Silicon) do cliente branded.
+# Espelho do apollo-release.yml (Windows): roda sob demanda (workflow_dispatch) e
+# no push da branch apollo-brand; publica o .dmg como artefato.
+#
+# Empacotamento: NAO usamos `craft --package` no mac — o CollectionPackager do
+# Craft monta o archive a partir dos images das dependencias e perde o bundle do
+# cliente (o image dele replica o prefixo absoluto de instalacao) -> sobra uma
+# casca sem Info.plist -> codesign "bundle format unrecognized". Como o proprio
+# build ja roda macdeployqt em POST_BUILD (src/gui/CMakeLists.txt:784), o bundle
+# que o install deixa no image e AUTOCONTIDO (Qt + QML + plugins + ad-hoc sign).
+# Basta: verificar -> re-sign ad-hoc -> hdiutil.
+#
+# SEM Developer ID/notarizacao por enquanto: Gatekeeper pede clique-direito >
+# Abrir no 1o uso (pendencia E3 no ApolloPlan).
+name: Apollo Cloud - macOS App
+on:
+  workflow_dispatch:
+  push:
+    branches: [apollo-brand, apollo-brand-v35.0.4]
+# Leitura em todos os jobs. A escrita (Release de teste, APOLLO-49) fica so no job
+# release-teste, que nao roda codigo de fora.
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build & Package (macOS arm64)
+    runs-on: macos-15
+    timeout-minutes: 180
+    env:
+      CRAFT_TARGET: macos-clang-arm64
+      CRAFT_MASTER_LOCATION: ${{ github.workspace }}/CraftMaster
+      CRAFT_MASTER_CONFIG: ${{ github.workspace }}/craftmaster.ini
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # o token nao fica no .git/config enquanto o Craft/pip/choco/brew rodam
+          persist-credentials: false
+
+      - name: Select Xcode 26.3
+        run: |
+          # v35.x usa APIs do SDK do macOS 26 (NSGlassEffectView em
+          # src/gui/macOS/trayaccountpopup) -> precisa do Xcode 26; com o 16.3 o
+          # Compile falha. O upstream compila no mac-crafter-ci.yml com Xcode
+          # latest-stable. Se a imagem do runner nao tiver o 26.3, segue com o default.
+          ls -1 /Applications | grep -i xcode || true
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer \
+            || echo "[apollo] Xcode 26.3 ausente; usando o default do runner"
+          xcodebuild -version
+
+      - uses: actions/setup-python@v5
+        with:
+          # precisa casar com Paths/Python do [macos-clang-arm64] no craftmaster.ini
+          python-version: '3.12.3'
+
+      - name: Install Inkscape (icon rasterization)
+        run: brew install homebrew/cask/inkscape
+
+      - name: Install Craft + client deps
+        run: |
+          git clone -q --depth=1 https://invent.kde.org/packaging/craftmaster.git "$CRAFT_MASTER_LOCATION"
+          craft() {
+            python "$CRAFT_MASTER_LOCATION/CraftMaster.py" --config "$CRAFT_MASTER_CONFIG" --target "$CRAFT_TARGET" -c "$@"
+          }
+          craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-kde.git|stable-35.0|"
+          craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-nextcloud.git|stable-35.0|"
+          craft craft
+          craft --install-deps nextcloud-client
+
+      - name: Compile
+        run: |
+          craft() {
+            python "$CRAFT_MASTER_LOCATION/CraftMaster.py" --config "$CRAFT_MASTER_CONFIG" --target "$CRAFT_TARGET" -c "$@"
+          }
+          # File Provider (arquivos sob demanda) exige assinatura Apple -> fora por ora;
+          # motor de sync classico, igual ao build Windows.
+          craft --options nextcloud-client.buildFileProviderModule=False --src-dir "$GITHUB_WORKSPACE" nextcloud-client
+
+      - name: Package (.dmg direto do bundle do image)
+        run: |
+          APP=$(find "$GITHUB_WORKSPACE/$CRAFT_TARGET/build/nextcloud-client" -maxdepth 12 -type d -name "Apollo Cloud.app" -path "*image-*" | head -1)
+          if [ -z "$APP" ]; then echo "[apollo] bundle nao encontrado no image"; exit 1; fi
+          echo "== bundle: $APP"
+          plutil -p "$APP/Contents/Info.plist" | head -12
+          echo "== traducoes no bundle (E6):"
+          ls "$APP/Contents/Resources/Translations/" 2>/dev/null | grep -c "\.qm$" || echo "SEM Translations no bundle"
+          CRAFT_LIB="$GITHUB_WORKSPACE/$CRAFT_TARGET/lib"
+          QT_BIN="$GITHUB_WORKSPACE/$CRAFT_TARGET/bin"
+
+          # (1) O macdeployqt do POST_BUILD cobre o exe principal, mas o install
+          # reinstala as libs proprias (libapollocloudsync, libapollocloud_csync)
+          # POR CIMA, com dependencias absolutas p/ o craft root -> dyld aborta na
+          # maquina do usuario. 2a passada incluindo cada Mach-O de Contents/MacOS.
+          echo "== macdeployqt 2a passada (libs proprias como -executable):"
+          EXES=()
+          while IFS= read -r -d '' f; do
+            if file "$f" | grep -q "Mach-O"; then EXES+=("-executable=$f"); fi
+          done < <(find "$APP/Contents/MacOS" -type f -print0)
+          "$QT_BIN/macdeployqt" "$APP" -always-overwrite -libpath="$CRAFT_LIB" "${EXES[@]}" \
+            || echo "[apollo] AVISO: macdeployqt 2a passada exit $? (fix loop cobre o resto)"
+
+          # (2) Relativiza qualquer referencia absoluta restante (transitivo).
+          echo "== relativizando referencias absolutas remanescentes:"
+          for round in 1 2 3 4 5 6 7 8 9 10; do
+            leftovers=$(find "$APP" -type f \( -name "*.dylib" -o -path "*/MacOS/*" -o -path "*/Versions/*" \) -print0 \
+              | xargs -0 file 2>/dev/null | grep "Mach-O" | cut -d: -f1 | sort -u | while IFS= read -r bin; do
+                  otool -L "$bin" 2>/dev/null | awk 'NR>1{print $1}' | grep -F "$GITHUB_WORKSPACE" | while IFS= read -r dep; do
+                    printf '%s\t%s\n' "$bin" "$dep"
+                  done
+                done)
+            [ -z "$leftovers" ] && { echo "   (limpo na rodada $round)"; break; }
+            [ "$round" = "10" ] && { echo "[apollo] fix loop nao convergiu"; printf '%s\n' "$leftovers" | head; exit 1; }
+            printf '%s\n' "$leftovers" | while IFS=$'\t' read -r bin dep; do
+              base=$(basename "$dep")
+              if [ ! -e "$APP/Contents/Frameworks/$base" ] && [ -e "$dep" ]; then
+                cp -R "$dep" "$APP/Contents/Frameworks/$base"
+                install_name_tool -id "@rpath/$base" "$APP/Contents/Frameworks/$base" || true
+              fi
+              install_name_tool -change "$dep" "@rpath/$base" "$bin"
+            done
+          done
+          for f in "$APP/Contents/MacOS/"*; do
+            if file "$f" | grep -q "Mach-O 64-bit executable"; then
+              install_name_tool -add_rpath "@loader_path/../Frameworks" "$f" 2>/dev/null || true
+            fi
+          done
+
+          # (3) Gate que teria pegado o bug: rodar SEM o craft root visivel,
+          # simulando a maquina do usuario (dyld so pode resolver dentro do bundle).
+          echo "== smoke test com craft root escondido:"
+          mv "$CRAFT_LIB" "${CRAFT_LIB}.hidden"
+          if "$APP/Contents/MacOS/apollocloudcmd" --version; then
+            echo "[apollo] smoke test autocontido: OK"
+            mv "${CRAFT_LIB}.hidden" "$CRAFT_LIB"
+          else
+            rc=$?
+            mv "${CRAFT_LIB}.hidden" "$CRAFT_LIB"
+            echo "[apollo] FALHOU sem o craft root (exit $rc) — bundle nao autocontido"
+            exit 1
+          fi
+
+          # (4) Assina DEPOIS de toda edicao de binario, verifica e empacota.
+          echo "== sign ad-hoc pos-fixes + verificacao estrita (gate):"
+          codesign -s - -f --deep --preserve-metadata=identifier,entitlements "$APP"
+          codesign -vvv --deep --strict "$APP"
+          STAGE="$GITHUB_WORKSPACE/_stage"
+          mkdir -p "$STAGE"
+          ditto "$APP" "$STAGE/Apollo Cloud.app"
+          ln -s /Applications "$STAGE/Applications"
+          mkdir -p "$GITHUB_WORKSPACE/_dist"
+          hdiutil create -volname "ApolloDrive" -srcfolder "$STAGE" -ov -format UDZO "$GITHUB_WORKSPACE/_dist/ApolloDrive-macOS.dmg"
+          ls -lh "$GITHUB_WORKSPACE/_dist"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apollo-cloud-macos-app
+          path: ${{ github.workspace }}/_dist/**
+          if-no-files-found: warn
+
+      - name: Upload craft logs (diagnostico)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: craft-logs
+          path: ${{ github.workspace }}/${{ env.CRAFT_TARGET }}/logs/**
+          if-no-files-found: warn
+
+  # APOLLO-49: so na branch de teste apollo-brand-v35.0.4 publica o instalador
+  # numa Release de PRE-LANCAMENTO (tag v35.0.4-teste), para quem testa sem conta
+  # no GitHub baixar por token de Contents. Nunca vira "latest"; o push na
+  # branch padrao (apollo-brand) nao entra aqui.
+  # Job separado (parecer do Revisor, 14/12/2026): so ELE tem contents: write.
+  # Nao faz checkout nem roda codigo de fora: baixa o artefato deste run e usa o gh.
+  # O build (Craft, pip, choco/brew) fica so com leitura nas duas branches.
+  release-teste:
+    name: Release de teste (pre-lancamento v35.0.4-teste)
+    needs: build
+    if: github.ref == 'refs/heads/apollo-brand-v35.0.4'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apollo-cloud-macos-app
+          path: _dist
+
+      - name: Publica na Release de teste
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v35.0.4-teste
+          ARQ: ApolloDrive-macOS.dmg
+        run: |
+          set -euo pipefail
+          cd _dist
+          ls -l
+          [ -f "$ARQ" ] || { echo "[apollo] instalador ausente: $ARQ"; exit 1; }
+          sha256sum "$ARQ" > "$ARQ.sha256"
+          cat "$ARQ.sha256"
+          # Os dois workflows (Windows e macOS) rodam em paralelo: quem chegar
+          # primeiro cria a Release; o outro so anexa. Sempre --prerelease e
+          # --latest=false.
+          for i in 1 2 3 4 5; do
+            if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then break; fi
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --latest=false \
+              --target "$GITHUB_SHA" --title "ApolloDrive v35.0.4 (teste)" \
+              --notes "Pre-lancamento SO para teste interno (APOLLO-49). Nao distribuir a clientes. Commit $GITHUB_SHA." \
+              && break || sleep $((i * 5))
+          done
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isPrerelease --jq '.isPrerelease' | grep -qx true \
+            || { echo "[apollo] a Release $TAG nao esta como pre-lancamento"; exit 1; }
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber "$ARQ" "$ARQ.sha256"
+          # A tag fica no 1o commit; um push novo substitui os instaladores (--clobber).
+          # As notas passam a citar o commit que gerou os arquivos atuais.
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --latest=false \
+            --notes "Pre-lancamento SO para teste interno (APOLLO-49). Nao distribuir a clientes. Instaladores do commit $GITHUB_SHA (run $GITHUB_RUN_ID)."

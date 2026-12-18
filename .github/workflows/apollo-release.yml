@@ -1,0 +1,208 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Apollo Cloud — compila e EMPACOTA o instalador Windows do cliente branded.
+# Diferente do windows-build-and-test.yml oficial (que só compila+testa em PR),
+# este roda sob demanda (workflow_dispatch) e no push da branch apollo-brand,
+# gera o instalador via Craft (NullsoftInstallerPackager) e publica como artefato.
+name: Apollo Cloud - Windows Installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [apollo-brand, apollo-brand-v35.0.4]
+# Leitura em todos os jobs. A escrita (Release de teste, APOLLO-49) fica so no job
+# release-teste, que nao roda codigo de fora.
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build & Package (Windows)
+    # Manter windows-2022: o Craft (vswhere embutido) NAO detecta o VS na imagem
+    # windows-2025 (testado 12/ago/2026, run 31593606310). A imagem 2022 atual tem
+    # um certificado malformado no store que derruba o python do Craft (openssl
+    # 3.6.3, ASN1 estrito) na SONDAGEM de import do truststore do pip — o shim
+    # sitecustomize abaixo contorna. Upstream nao sente: o cache do Craft deles
+    # pula o pip. Historico completo na E5 do ApolloPlan.
+    runs-on: windows-2022
+    env:
+      CRAFT_TARGET: windows-msvc2022_64-cl
+      CRAFT_MASTER_LOCATION: ${{ github.workspace }}\CraftMaster
+      CRAFT_MASTER_CONFIG: ${{ github.workspace }}\craftmaster.ini
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # o token nao fica no .git/config enquanto o Craft/pip/choco/brew rodam
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Shim p/ cert malformado no store da imagem (PYTHONPATH sitecustomize)
+        shell: pwsh
+        run: |
+          # A imagem windows-2022 (~ago/2026) tem um certificado que o openssl 3.6.3
+          # do python interno do Craft rejeita (ASN1: NOT_ENOUGH_DATA) na sondagem
+          # de import do truststore do pip. O shim engole SO esse erro de carga em
+          # bloco do store; a validacao HTTPS real do truststore usa a CryptoAPI
+          # por conexao e nao passa por aqui — nada de confianca e enfraquecido.
+          $dir = "${{ github.workspace }}\.ci-shim"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          @'
+          import ssl as _apollo_ssl
+          _apollo_orig = _apollo_ssl.SSLContext._load_windows_store_certs
+          def _apollo_safe(self, storename, purpose):
+              try:
+                  return _apollo_orig(self, storename, purpose)
+              except _apollo_ssl.SSLError:
+                  import sys
+                  print("[apollo-shim] store %s tem cert malformado; pulando carga em bloco" % storename, file=sys.stderr)
+          _apollo_ssl.SSLContext._load_windows_store_certs = _apollo_safe
+          '@ -replace '(?m)^          ', '' | Set-Content -Encoding utf8 "$dir\sitecustomize.py"
+          python -c "import sys; sys.path.insert(0, r'$dir'); import sitecustomize; print('[apollo] shim importa ok')"
+          Add-Content $env:GITHUB_ENV "PYTHONPATH=$dir"
+
+      - name: Install Craft + client deps
+        shell: pwsh
+        run: |
+          & cmd /C "git clone -q --depth=1 https://invent.kde.org/packaging/craftmaster.git ${{ env.CRAFT_MASTER_LOCATION }} 2>&1"
+          function craft() {
+              python "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c $args
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-kde.git|stable-35.0|"
+          craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-nextcloud.git|stable-35.0|"
+          craft craft
+          craft --install-deps nextcloud-client
+
+      - name: Install Inkscape (icon rasterization)
+        shell: pwsh
+        run: choco install inkscape -y --no-progress
+
+      - name: Compile
+        shell: pwsh
+        run: |
+          function craft() {
+              python "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c $args
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          craft --src-dir ${{ github.workspace }} nextcloud-client
+
+      - name: Patch upstream blueprint (import os + marca Apollo)
+        shell: pwsh
+        run: |
+          # (1) Bug upstream em craft-blueprints-nextcloud@stable-34.0: nextcloud-client.py
+          #     usa os.path.join em createPackage() sem 'import os' -> NameError.
+          # (2) appname/company do blueprint ainda sao Nextcloud -> Apollo.
+          $bp = "${{ github.workspace }}\${{ env.CRAFT_TARGET }}\etc\blueprints\locations\craft-blueprints-nextcloud\nextcloud-client\nextcloud-client.py"
+          if (-not (Test-Path $bp)) { Write-Host "[apollo] AVISO: blueprint nao encontrado em $bp"; exit 1 }
+          $c = Get-Content $bp -Raw
+          if ($c -notmatch '(?m)^import os\b') { $c = "import os`r`n" + $c; Write-Host "[apollo] +import os" }
+          $c = $c -replace '(?m)(self\.defines\["company"\]\s*=\s*)"Nextcloud GmbH"', '$1"Apollo Solution"'
+          # appname + icone do instalador (o packager NSIS le self.defines["icon"] -> MUI_ICON;
+          # o admin/win/nsi/installer.ico do repo e ignorado pelo template do Craft).
+          $icon = "${{ github.workspace }}\admin\win\nsi\installer.ico"
+          $appLine  = '        self.defines["appname"] = "apollocloud"'
+          $iconLine = '        self.defines["icon"] = r"' + $icon + '"'
+          # productname controla o nome exibido no instalador, a pasta em Program Files
+          # e o DisplayName no "Programas e Recursos" -> sem ele, tudo fica "Nextcloud".
+          $prodLine = '        self.defines["productname"] = "ApolloCloud"'
+          $c = $c -replace '(?m)^[ \t]*self\.defines\["appname"\]\s*=\s*"nextcloud".*$', ($appLine + "`r`n" + $iconLine + "`r`n" + $prodLine)
+          Set-Content $bp $c -Encoding utf8 -NoNewline
+          Write-Host "[apollo] blueprint patchado (import os, appname, company, productname=ApolloCloud, icon=$icon)"
+
+          # blacklist.txt do Craft remove 'bin/*.exe' cujo nome != nextcloud/nextcloudcmd.
+          # Com o rename p/ apollocloud.exe, isso APAGAVA o executavel do app do pacote
+          # (sobravam so as DLLs). Inclui apollocloud/apollocloudcmd nas excecoes.
+          $bl = "${{ github.workspace }}\${{ env.CRAFT_TARGET }}\etc\blueprints\locations\craft-blueprints-nextcloud\nextcloud-client\blacklist.txt"
+          if (Test-Path $bl) {
+            $blc = Get-Content $bl -Raw
+            $blc = $blc.Replace('nextcloud|nextcloudcmd|QtWebEngineProcess', 'nextcloud|nextcloudcmd|apollocloud|apollocloudcmd|QtWebEngineProcess')
+            Set-Content $bl $blc -Encoding utf8 -NoNewline
+            Write-Host "[apollo] blacklist corrigido (preserva apollocloud.exe/apollocloudcmd.exe)"
+          } else { Write-Host "[apollo] AVISO: blacklist.txt nao encontrado em $bl"; exit 1 }
+
+      - name: Package installer
+        shell: pwsh
+        run: |
+          function craft() {
+              python "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c $args
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          craft --package nextcloud-client
+
+      - name: Collect installer
+        shell: pwsh
+        run: |
+          $dest = "${{ github.workspace }}\_dist"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          # O instalador tem dezenas de MB; os utilitarios do Craft sao < 1 MB.
+          $inst = Get-ChildItem -Path "${{ github.workspace }}" -Recurse -Include *.exe,*.msi -ErrorAction SilentlyContinue |
+            Where-Object { $_.Length -gt 5MB -and $_.FullName -notmatch '\\work\\build\\|\\bin\\' } |
+            Sort-Object Length -Descending
+          if (-not $inst) {
+            Write-Host "Nenhum instalador (> 5MB) encontrado; diagnostico:"
+            Get-ChildItem -Path "${{ github.workspace }}" -Recurse -Include *.exe,*.msi -ErrorAction SilentlyContinue |
+              Sort-Object Length -Descending | Select-Object -First 10 FullName, Length
+            exit 1
+          }
+          $main = $inst[0]
+          $target = Join-Path $dest ("ApolloCloud-Setup-x64" + $main.Extension)
+          Copy-Item $main.FullName -Destination $target -Force
+          Write-Host ("instalador: " + $main.Name + " (" + [math]::Round($main.Length/1MB,1) + " MB) -> " + (Split-Path $target -Leaf))
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apollo-cloud-windows-installer
+          path: ${{ github.workspace }}\_dist\**
+          if-no-files-found: warn
+
+  # APOLLO-49: so na branch de teste apollo-brand-v35.0.4 publica o instalador
+  # numa Release de PRE-LANCAMENTO (tag v35.0.4-teste), para quem testa sem conta
+  # no GitHub baixar por token de Contents. Nunca vira "latest"; o push na
+  # branch padrao (apollo-brand) nao entra aqui.
+  # Job separado (parecer do Revisor, 14/12/2026): so ELE tem contents: write.
+  # Nao faz checkout nem roda codigo de fora: baixa o artefato deste run e usa o gh.
+  # O build (Craft, pip, choco/brew) fica so com leitura nas duas branches.
+  release-teste:
+    name: Release de teste (pre-lancamento v35.0.4-teste)
+    needs: build
+    if: github.ref == 'refs/heads/apollo-brand-v35.0.4'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apollo-cloud-windows-installer
+          path: _dist
+
+      - name: Publica na Release de teste
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v35.0.4-teste
+          ARQ: ApolloCloud-Setup-x64.exe
+        run: |
+          set -euo pipefail
+          cd _dist
+          ls -l
+          [ -f "$ARQ" ] || { echo "[apollo] instalador ausente: $ARQ"; exit 1; }
+          sha256sum "$ARQ" > "$ARQ.sha256"
+          cat "$ARQ.sha256"
+          # Os dois workflows (Windows e macOS) rodam em paralelo: quem chegar
+          # primeiro cria a Release; o outro so anexa. Sempre --prerelease e
+          # --latest=false.
+          for i in 1 2 3 4 5; do
+            if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then break; fi
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --latest=false \
+              --target "$GITHUB_SHA" --title "ApolloDrive v35.0.4 (teste)" \
+              --notes "Pre-lancamento SO para teste interno (APOLLO-49). Nao distribuir a clientes. Commit $GITHUB_SHA." \
+              && break || sleep $((i * 5))
+          done
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isPrerelease --jq '.isPrerelease' | grep -qx true \
+            || { echo "[apollo] a Release $TAG nao esta como pre-lancamento"; exit 1; }
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber "$ARQ" "$ARQ.sha256"
+          # A tag fica no 1o commit; um push novo substitui os instaladores (--clobber).
+          # As notas passam a citar o commit que gerou os arquivos atuais.
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --latest=false \
+            --notes "Pre-lancamento SO para teste interno (APOLLO-49). Nao distribuir a clientes. Instaladores do commit $GITHUB_SHA (run $GITHUB_RUN_ID)."

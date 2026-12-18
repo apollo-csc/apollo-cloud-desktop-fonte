@@ -13,12 +13,20 @@ sob a **GNU General Public License versão 2.0 ou posterior** (texto completo em
 
 - Código-fonte de cada versão distribuída, com os scripts de build:
   <https://github.com/apollo-csc/apollo-cloud-desktop-fonte> (uma tag por
-  versão, por exemplo `v35.0.4`).
-- O próprio aplicativo mostra o link para a tag da versão instalada em
-  **Configurações > Info** e em **Aviso legal**.
-- Este arquivo, o `COPYING` e a pasta `LICENSES/` vão junto do instalador, na
-  pasta `licencas/` (Windows: pasta de instalação; macOS:
-  `Apollo Cloud.app/Contents/Resources/licencas/`).
+  versão distribuída, por exemplo `v35.0.4` e `v35.0.4-apollo.1`; o
+  aplicativo aponta para a tag definida em `APPLICATION_SOURCE_TAG`, no
+  `NEXTCLOUD.cmake`).
+- O aplicativo mostra a frase "O Apollo Cloud é software livre, baseado no
+  Nextcloud, sob a licença GNU GPL versão 2.0 ou posterior" (em português; em
+  inglês nos outros idiomas) com dois links, **código-fonte desta
+  versão** (a tag da versão instalada no repositório acima) e **licenças de
+  terceiros** (este arquivo, na mesma tag), em dois lugares: **Configurações >
+  Info** e na janela aberta pelo botão **Aviso legal** dessa mesma tela.
+- O instalador leva, na pasta `licencas/`, o `COPYING`, este arquivo, a pasta
+  `LICENSES/` (textos das licenças usadas no código deste repositório) e a pasta
+  `terceiros/` (textos de licenças de bibliotecas de terceiros que não aparecem
+  no código deste repositório, como o do Qt). Onde fica: no Windows, dentro da
+  pasta de instalação; no macOS, em `Apollo Cloud.app/Contents/Resources/licencas/`.
 
 ## Como o pacote é gerado
 
@@ -43,9 +51,12 @@ O workflow também ajusta a receita `nextcloud-client` antes do build (passo
 | Versão | Commit deste repositório | craft-blueprints-kde | craft-blueprints-nextcloud |
 |---|---|---|---|
 | 35.0.4 | `9ecb062` (build de 14/12/2026) | [`0a90cd0`](https://github.com/nextcloud/craft-blueprints-kde/commit/0a90cd063b15a90d52b20108f5f22cd2b7841cd6) | [`d982927`](https://github.com/nextcloud/craft-blueprints-nextcloud/commit/d9829275a569d3cf83e42ad9c50140074d01dd9f) |
+| 35.0.4 (tag `v35.0.4-apollo.1`) | o da tag `v35.0.4-apollo.1` no repositório do código-fonte (build com os links de código-fonte e licenças) | [`0a90cd0`](https://github.com/nextcloud/craft-blueprints-kde/commit/0a90cd063b15a90d52b20108f5f22cd2b7841cd6) | [`d982927`](https://github.com/nextcloud/craft-blueprints-nextcloud/commit/d9829275a569d3cf83e42ad9c50140074d01dd9f) |
 
-Para a 35.0.4, os commits acima eram a ponta do branch `stable-35.0` na data do
-build (os dois branches não receberam commits entre 03/12/2026 e a publicação
+A partir da `v35.0.4-apollo.1`, o workflow de build confere as duas revisões
+antes de compilar (`admin/conferir-receitas-craft.sh`) e falha se forem outras:
+a linha da tabela vale para o pacote distribuído. Para a 35.0.4 de 14/12/2026,
+os commits acima eram a ponta do branch `stable-35.0` na data do build (os dois branches não receberam commits entre 03/12/2026 e a publicação
 do pacote). Para obter a revisão de outro build: no log do workflow, ou na
 máquina de build, `git -C <CRAFT_TARGET>/etc/blueprints/locations/<receita> rev-parse HEAD`.
 Para reproduzir, use `craft --add-blueprint-repository "<url>|stable-35.0|<commit>"`
@@ -53,11 +64,22 @@ Para reproduzir, use `craft --add-blueprint-repository "<url>|stable-35.0|<commi
 
 ## Componentes de terceiros
 
+Como saber as versões e o tipo de ligação: o Craft baixa cada dependência já
+compilada do cache público do Nextcloud
+(`Packager/RepositoryUrl` e `Packager/CacheVersion` no `craftmaster.ini`) e só
+aceita a entrada cuja versão é igual à da receita (`fetchBinary` em
+`bin/Package/PackageBase.py` do Craft); sem ela, compila a mesma versão a partir
+do código-fonte. A receita `libs/openssl` do Craft `6e68448` fixa a versão
+3.6.5 (`defaultTarget`) e o build compartilhado (`shared`); o `craftmaster.ini`
+fixa o Qt 6.11.2 e não pede build estático, e o manifesto do cache traz
+`buildStatic: False` para `libs/openssl` e `libs/qt6/*` no Windows e no macOS.
+Um build feito com outra revisão do Craft precisa de linha nova aqui.
+
 | Componente | Uso | Licença | Código-fonte |
 |---|---|---|---|
-| Nextcloud Desktop Client 35.0.4 | base do aplicativo | GPL-2.0-or-later (partes LGPL-2.1-or-later) | <https://github.com/nextcloud/desktop/tree/v35.0.4> |
-| Qt 6.11.2 (Core, Gui, Widgets, Network, Xml, Sql, Svg, Qml, Quick, QuickControls2, QuickWidgets, WebSockets, Concurrent, Core5Compat, DBus) | interface e rede | LGPL-3.0-only (ver `LICENSES/LGPL-3.0-or-later.txt`) | <https://download.qt.io/archive/qt/6.11/6.11.2/single/> |
-| OpenSSL (versão do blueprint `libs/openssl`) | criptografia TLS | Apache-2.0 (OpenSSL 3.x) | <https://github.com/openssl/openssl> |
+| Nextcloud Desktop Client 35.0.4 | base do aplicativo | GPL-2.0-or-later (partes LGPL-2.1-or-later) | <https://github.com/nextcloud/desktop/commit/841e550e03eedbfa508293397dbf7c4e0456e8f0> (commit da 35.0.4; no repositório do Nextcloud tem a tag `v35.0.4_DO_NOT_USE`) |
+| Qt 6.11.2 (Core, Gui, Widgets, Network, Xml, Sql, Svg, Qml, Quick, QuickControls2, QuickWidgets, WebSockets, Concurrent, Core5Compat, DBus), ligado dinamicamente (DLLs no Windows, bibliotecas dinâmicas no macOS) | interface e rede | LGPL-3.0-only (texto em `terceiros/Qt/LICENSE-LGPL-3.0-only.txt`, cópia sem alteração do texto que acompanha o código-fonte do Qt 6.11.2; a LGPL-3.0 complementa a GPL-3.0, cujo texto está em `LICENSES/GPL-3.0-or-later.txt`) | <https://download.qt.io/archive/qt/6.11/6.11.2/single/> |
+| OpenSSL 3.6.5 (receita `libs/openssl` do Craft `6e68448`), ligado dinamicamente (libssl e libcrypto) | criptografia TLS | Apache-2.0 | <https://openssl.org/source/openssl-3.6.5.tar.gz> |
 | zlib | compressão | Zlib | <https://zlib.net/> |
 | SQLite | banco local de sincronização | domínio público | <https://sqlite.org/download.html> |
 | brotli 1.1.1 | compressão | MIT | <https://github.com/google/brotli/tree/v1.1.1> |

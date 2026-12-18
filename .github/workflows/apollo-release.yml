@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Apollo Solution
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Apollo Cloud — compila e EMPACOTA o instalador Windows do cliente branded.
 # Diferente do windows-build-and-test.yml oficial (que só compila+testa em PR),
@@ -74,6 +75,11 @@ jobs:
           craft craft
           craft --install-deps nextcloud-client
 
+      - name: Conferir revisoes das receitas (APOLLO-541)
+        shell: bash
+        # Tem de bater com a linha da versao em LICENCAS-TERCEIROS.md ("Revisoes das receitas").
+        run: bash admin/conferir-receitas-craft.sh "$(cd "$GITHUB_WORKSPACE/.." && pwd)" "$HOME"
+
       - name: Install Inkscape (icon rasterization)
         shell: pwsh
         run: choco install inkscape -y --no-progress
@@ -129,6 +135,20 @@ jobs:
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           craft --package nextcloud-client
+
+      - name: Check licenses in package (APOLLO-541)
+        shell: pwsh
+        run: |
+          # GPL exige COPYING + licencas de terceiros dentro do pacote; o NSIS empacota a pasta image-* do Craft.
+          $root = "${{ github.workspace }}\${{ env.CRAFT_TARGET }}\build"
+          $faltando = @()
+          foreach ($f in @('COPYING', 'LICENCAS-TERCEIROS.md', 'LICENSES\GPL-2.0-or-later.txt', 'terceiros\Qt\LICENSE-LGPL-3.0-only.txt')) {
+            $achou = Get-ChildItem -Path $root -Recurse -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match ('\\image-[^\\]+\\licencas\\' + [regex]::Escape($f) + '$') -and $_.Length -gt 0 }
+            if (-not $achou) { $faltando += $f }
+          }
+          if ($faltando) { Write-Host "[apollo] FALHOU: licencas ausentes na imagem do pacote: $($faltando -join ', ')"; exit 1 }
+          Write-Host "[apollo] licencas na imagem do pacote: OK"
 
       - name: Collect installer
         shell: pwsh

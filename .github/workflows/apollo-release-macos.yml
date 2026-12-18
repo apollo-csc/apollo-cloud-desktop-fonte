@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Apollo Solution
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Apollo Cloud — compila e EMPACOTA o app macOS (Apple Silicon) do cliente branded.
 # Espelho do apollo-release.yml (Windows): roda sob demanda (workflow_dispatch) e
@@ -67,6 +68,11 @@ jobs:
           craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-nextcloud.git|stable-35.0|"
           craft craft
           craft --install-deps nextcloud-client
+
+      - name: Conferir revisoes das receitas (APOLLO-541)
+        shell: bash
+        # Tem de bater com a linha da versao em LICENCAS-TERCEIROS.md ("Revisoes das receitas").
+        run: bash admin/conferir-receitas-craft.sh "$(cd "$GITHUB_WORKSPACE/.." && pwd)" "$HOME"
 
       - name: Compile
         run: |
@@ -139,6 +145,15 @@ jobs:
             echo "[apollo] FALHOU sem o craft root (exit $rc) — bundle nao autocontido"
             exit 1
           fi
+
+          # (3b) APOLLO-541: GPL exige COPYING + licencas de terceiros dentro do pacote.
+          for f in COPYING LICENCAS-TERCEIROS.md LICENSES/GPL-2.0-or-later.txt terceiros/Qt/LICENSE-LGPL-3.0-only.txt; do
+            if [ ! -s "$APP/Contents/Resources/licencas/$f" ]; then
+              echo "[apollo] FALHOU: licencas/$f ausente no bundle"
+              exit 1
+            fi
+          done
+          echo "[apollo] licencas no bundle: OK"
 
           # (4) Assina DEPOIS de toda edicao de binario, verifica e empacota.
           echo "== sign ad-hoc pos-fixes + verificacao estrita (gate):"

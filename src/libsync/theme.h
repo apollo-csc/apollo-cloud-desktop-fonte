@@ -1,6 +1,7 @@
 /*
  * SPDX-FileCopyrightText: 2016 Nextcloud GmbH and Nextcloud contributors
  * SPDX-FileCopyrightText: 2012 ownCloud GmbH
+ * SPDX-FileCopyrightText: 2026 Apollo Solution
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
@@ -379,6 +380,26 @@ public:
      * Legal notice dialog version detail contents
      */
     [[nodiscard]] QString aboutDetails() const;
+
+    /**
+     * Public URL of the corresponding source code of this exact version
+     * (GPL-2.0-or-later). Empty when the build did not define
+     * APPLICATION_SOURCE_URL.
+     */
+    [[nodiscard]] QString sourceCodeUrl() const;
+
+    /**
+     * Public URL of the third-party license notices that ship with this
+     * version. Empty when the build did not define
+     * APPLICATION_THIRD_PARTY_LICENSES_URL.
+     */
+    [[nodiscard]] QString thirdPartyLicensesUrl() const;
+
+    /**
+     * HTML paragraph telling the user the license of the application and
+     * where to get the source code and third-party licenses of this version.
+     */
+    [[nodiscard]] QString sourceCodeNotice() const;
 
     /**
      * Define if the systray icons should be using mono design

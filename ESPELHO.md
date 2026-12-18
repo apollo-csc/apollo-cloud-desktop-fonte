@@ -6,10 +6,12 @@
 
 Este repositório é o **espelho público do código-fonte** de cada versão
 distribuída do Apollo Cloud para desktop, como exige a GNU GPL versão 2.0 ou
-posterior. Cada versão é um commit com uma tag (`v35.0.4`, ...).
+posterior. Cada versão é um commit com uma tag (`v35.0.4`, `v35.0.4-apollo.1`, ...).
 
-- **Versão desta tag:** 35.0.4 (instalador Windows `ApolloCloud` e app macOS
-  `Apollo Cloud.app`).
+- **Versão desta tag:** `v35.0.4-apollo.1`, versão do aplicativo 35.0.4
+  (instalador Windows `ApolloCloud` e app macOS `Apollo Cloud.app`), o build
+  que mostra no aplicativo os links do código-fonte e das licenças. A tag
+  `v35.0.4` continua sendo o build de 14/12/2026, sem esses links.
 - **Base:** [Nextcloud Desktop Client 35.0.4](https://github.com/nextcloud/desktop/commit/841e550e03eedbfa508293397dbf7c4e0456e8f0),
   commit `841e550e03eedbfa508293397dbf7c4e0456e8f0` ("chore: bump version to
   35.0.4"; no repositório do Nextcloud esse commit tem a tag `v35.0.4_DO_NOT_USE`).
@@ -23,43 +25,60 @@ posterior. Cada versão é um commit com uma tag (`v35.0.4`, ...).
   (`NEXTCLOUD.cmake`, `theme/`, `theme.qrc.in`, `admin/win/nsi/`).
 - `src/gui/application.cpp` e `src/gui/systray.cpp`: ajustes de interface
   (por exemplo, "Adicionar conta" no menu do ícone da bandeja).
-- Build: `craftmaster.ini` e os workflows `.github/workflows/apollo-release.yml`
-  (Windows) e `.github/workflows/apollo-release-macos.yml` (macOS).
+- `src/libsync/theme.cpp`, `src/libsync/theme.h`, `CMakeLists.txt`,
+  `config.h.in` e a tradução `translations/client_pt_BR.ts`: aviso de software
+  livre com os links do código-fonte e das licenças desta versão (Configurações >
+  Info e Aviso legal).
+- Licenças: `LICENCAS-TERCEIROS.md`, `LICENSES/`, `terceiros/` (texto da LGPL do
+  Qt) e linhas `SPDX-FileCopyrightText: 2026 Apollo Solution` nos arquivos alterados.
+- Build: `craftmaster.ini`, os workflows `.github/workflows/apollo-release.yml`
+  (Windows) e `.github/workflows/apollo-release-macos.yml` (macOS), que levam as
+  licenças para o pacote e conferem as revisões das receitas
+  (`admin/conferir-receitas-craft.sh`), e o workflow de testes Linux.
 
 ## Arquivos modificados
 
-Modificados pela Apollo Solution entre 10/07/2026 e 14/12/2026.
+Modificados pela Apollo Solution entre 10/07/2026 e 18/12/2026.
 
 Datas conferidas no histórico do repositório interno: o primeiro commit da
 Apollo sobre o Nextcloud ("Apollo Cloud desktop client — branded fork") é de
-10/07/2026, e o commit da versão distribuída (9ecb062, "Release de teste
-v35.0.4-teste") é de 14/12/2026. Em 18/12/2026, ao montar este espelho, foram
-acrescentados só os documentos `ESPELHO.md`, `LICENCAS-TERCEIROS.md`,
-`LICENSES/OFL-1.1.txt` e `theme/fonts/InterVariable.ttf.license`, e retirado um
-comentário em `src/gui/systray.cpp`; nenhum deles muda o programa.
+10/07/2026, e os últimos commits desta versão (links do código-fonte e das
+licenças, APOLLO-541) são de 18/12/2026.
 
-Lista completa (42 arquivos) em relação ao Nextcloud Desktop 35.0.4
+Lista completa (55 arquivos) em relação ao Nextcloud Desktop 35.0.4
 (commit `841e550e`), gerada com
-`git diff --name-status -M 841e550e03eedbfa508293397dbf7c4e0456e8f0 v35.0.4`.
+`git diff --name-status -M 841e550e03eedbfa508293397dbf7c4e0456e8f0 v35.0.4-apollo.1`.
 Legenda: `A` adicionado, `M` modificado, `R` renomeado (com a similaridade em %).
 
 | Situação | Arquivo |
 |---|---|
 | `A` | `.github/workflows/apollo-release-macos.yml` |
 | `A` | `.github/workflows/apollo-release.yml` |
+| `M` | `.github/workflows/linux-clang-compile-tests.yml` |
+| `M` | `CMakeLists.txt` |
 | `A` | `ESPELHO.md` |
 | `A` | `LICENCAS-TERCEIROS.md` |
 | `A` | `LICENSES/OFL-1.1.txt` |
 | `M` | `NEXTCLOUD.cmake` |
+| `M` | `REUSE.toml` |
+| `A` | `admin/conferir-receitas-craft.sh` |
 | `M` | `admin/win/nsi/installer.ico` |
 | `M` | `admin/win/nsi/page_header.bmp` |
 | `M` | `admin/win/nsi/welcome.bmp` |
+| `M` | `config.h.in` |
+| `M` | `config.h.in.license` |
 | `M` | `craftmaster.ini` |
 | `M` | `src/gui/application.cpp` |
 | `M` | `src/gui/systray.cpp` |
+| `M` | `src/libsync/theme.cpp` |
+| `M` | `src/libsync/theme.h` |
+| `A` | `terceiros/Qt/LICENSE-LGPL-3.0-only.txt` |
+| `A` | `test/apollo_licencas_check.py` |
+| `M` | `test/testtheme.cpp` |
 | `M` | `theme.qrc.in` |
+| `M` | `theme.qrc.in.license` |
 | `R086` | `theme/nextcloud.VisualElementsManifest.xml` → `theme/apollocloud.VisualElementsManifest.xml` |
-| `R100` | `theme/nextcloud.VisualElementsManifest.xml.license` → `theme/apollocloud.VisualElementsManifest.xml.license` |
+| `R071` | `theme/nextcloud.VisualElementsManifest.xml.license` → `theme/apollocloud.VisualElementsManifest.xml.license` |
 | `M` | `theme/black/nextcloud/state-offline.svg` |
 | `M` | `theme/black/nextcloud/state-ok.svg` |
 | `M` | `theme/black/nextcloud/state-pause.svg` |
@@ -87,6 +106,7 @@ Legenda: `A` adicionado, `M` modificado, `R` renomeado (com a similaridade em %)
 | `M` | `theme/white/nextcloud/state-pause.svg` |
 | `M` | `theme/white/nextcloud/state-sync.svg` |
 | `M` | `theme/white/nextcloud/state-warning.svg` |
+| `M` | `translations/client_pt_BR.ts` |
 
 ## Como gerar o pacote
 

@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: 2021 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-FileCopyrightText: 2026 Apollo Solution
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
@@ -211,6 +212,47 @@ private Q_SLOTS:
         settings.sync();
         QCOMPARE(config.wizardSelectiveSyncDefaultNothing(), false);
         QCOMPARE(OCC::Theme::instance()->wizardSelectiveSyncDefaultNothing(), false);
+    }
+
+    // APOLLO-541: GPL-2.0-or-later, the app must point to the source code of this exact version.
+    void testSourceCodeUrlMatchesBuildConfiguration()
+    {
+        const auto theme = OCC::Theme::instance();
+#ifdef APPLICATION_SOURCE_URL
+        QCOMPARE(theme->sourceCodeUrl(), QStringLiteral(APPLICATION_SOURCE_URL));
+        const auto url = QUrl(theme->sourceCodeUrl());
+        QVERIFY(url.isValid());
+        QCOMPARE(url.scheme(), QStringLiteral("https"));
+        QVERIFY(theme->sourceCodeUrl().contains(QStringLiteral("/tree/")));
+#else
+        QVERIFY(theme->sourceCodeUrl().isEmpty());
+#endif
+#ifdef APPLICATION_THIRD_PARTY_LICENSES_URL
+        QCOMPARE(theme->thirdPartyLicensesUrl(), QStringLiteral(APPLICATION_THIRD_PARTY_LICENSES_URL));
+        QVERIFY(theme->thirdPartyLicensesUrl().endsWith(QStringLiteral("/LICENCAS-TERCEIROS.md")));
+#else
+        QVERIFY(theme->thirdPartyLicensesUrl().isEmpty());
+#endif
+    }
+
+    void testSourceCodeNoticeIsShownInAboutAndLegalNotice()
+    {
+        const auto theme = OCC::Theme::instance();
+        const auto notice = theme->sourceCodeNotice();
+
+        QVERIFY(notice.contains(QStringLiteral("GPL")));
+        QVERIFY(notice.contains(theme->appNameGUI().toHtmlEscaped()));
+        if (!theme->sourceCodeUrl().isEmpty()) {
+            QVERIFY(notice.contains(QStringLiteral("href=\"%1\"").arg(theme->sourceCodeUrl().toHtmlEscaped())));
+        } else {
+            QVERIFY(!notice.contains(QStringLiteral("href=")));
+        }
+        if (!theme->thirdPartyLicensesUrl().isEmpty()) {
+            QVERIFY(notice.contains(QStringLiteral("href=\"%1\"").arg(theme->thirdPartyLicensesUrl().toHtmlEscaped())));
+        }
+
+        QVERIFY(theme->about().contains(notice));
+        QVERIFY(theme->aboutDetails().contains(notice));
     }
 };
 

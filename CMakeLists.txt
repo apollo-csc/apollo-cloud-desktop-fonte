@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2018 Nextcloud GmbH and Nextcloud contributors
 # SPDX-FileCopyrightText: 2011 ownCloud GmbH
+# SPDX-FileCopyrightText: 2026 Apollo Solution
 # SPDX-License-Identifier: GPL-2.0-or-later
 cmake_minimum_required(VERSION 3.16)
 
@@ -118,6 +119,21 @@ elseif("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang")
 endif()
 
 include(${CMAKE_SOURCE_DIR}/VERSION.cmake)
+
+# [apollo] APOLLO-541: URLs do codigo-fonte e das licencas de terceiros desta versao (GPL).
+if(APPLICATION_SOURCE_REPOSITORY_URL)
+    string(REGEX REPLACE "/+$" "" _apollo_source_repo "${APPLICATION_SOURCE_REPOSITORY_URL}")
+    if(APPLICATION_SOURCE_TAG)
+        set(_apollo_source_tag "${APPLICATION_SOURCE_TAG}")
+    else()
+        set(_apollo_source_tag "v${MIRALL_VERSION_MAJOR}.${MIRALL_VERSION_MINOR}.${MIRALL_VERSION_PATCH}")
+    endif()
+    set(APPLICATION_SOURCE_URL "${_apollo_source_repo}/tree/${_apollo_source_tag}")
+    set(APPLICATION_THIRD_PARTY_LICENSES_URL "${_apollo_source_repo}/blob/${_apollo_source_tag}/LICENCAS-TERCEIROS.md")
+    message(STATUS "Source code URL shown in the app: ${APPLICATION_SOURCE_URL}")
+else()
+    message(WARNING "APPLICATION_SOURCE_REPOSITORY_URL is empty: the app will not link to its source code (GPL)")
+endif()
 include(NextcloudWindowsVersionResource)
 # For config.h
 include_directories(BEFORE ${CMAKE_CURRENT_BINARY_DIR})
@@ -348,6 +364,22 @@ if(BUILD_OWNCLOUD_OSX_BUNDLE)
 elseif(BUILD_CLIENT)
     install( FILES sync-exclude.lst DESTINATION ${SYSCONFDIR}/${APPLICATION_SHORTNAME} )
     configure_file(sync-exclude.lst bin/sync-exclude.lst COPYONLY)
+endif()
+
+# [apollo] APOLLO-541: COPYING + licencas de terceiros dentro do pacote (GPL-2.0-or-later).
+set(APOLLO_LICENSE_FILES COPYING LICENCAS-TERCEIROS.md)
+if(BUILD_OWNCLOUD_OSX_BUNDLE)
+    set(APOLLO_LICENSE_DESTINATION ${OWNCLOUD_OSX_BUNDLE}/Contents/Resources/licencas)
+elseif(WIN32 AND BUILD_CLIENT)
+    set(APOLLO_LICENSE_DESTINATION licencas)
+elseif(BUILD_CLIENT)
+    set(APOLLO_LICENSE_DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/${APPLICATION_SHORTNAME}/licencas)
+endif()
+if(APOLLO_LICENSE_DESTINATION)
+    install(FILES ${APOLLO_LICENSE_FILES} DESTINATION ${APOLLO_LICENSE_DESTINATION})
+    install(DIRECTORY LICENSES/ DESTINATION ${APOLLO_LICENSE_DESTINATION}/LICENSES)
+    # Textos de licenca de bibliotecas de terceiros que nao valem para arquivos deste repositorio (ex.: Qt, LGPL-3.0-only).
+    install(DIRECTORY terceiros/ DESTINATION ${APOLLO_LICENSE_DESTINATION}/terceiros)
 endif()
 
 if(LINUX AND BUILD_CLIENT)

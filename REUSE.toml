@@ -139,3 +139,29 @@ path = [
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Nextcloud GmbH and Nextcloud contributors"
 SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# [apollo] Arquivos de imagem alterados pela Apollo Solution (marca Apollo Cloud, APOLLO-541):
+# acrescenta o copyright da Apollo e mantém a licença que cada arquivo já tinha.
+[[annotations]]
+path = ["admin/win/nsi/installer.ico", "admin/win/nsi/page_header.bmp", "admin/win/nsi/welcome.bmp", "theme/colored/Nextcloud-icon-square.svg", "theme/colored/Nextcloud-icon.svg", "theme/colored/Nextcloud-macOS-icon.svg", "theme/colored/Nextcloud-w10startmenu.svg", "theme/colored/Nextcloud-w10starttile.png", "theme/colored/icons/Nextcloud-icon-win-folder.svg", "theme/colored/wizard_logo.png", "theme/colored/wizard_logo.svg", "theme/colored/wizard_logo@2x.png"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2016 Nextcloud GmbH", "2026 Apollo Solution"]
+SPDX-License-Identifier = "LicenseRef-NextcloudTrademarks"
+
+[[annotations]]
+path = ["theme/black/nextcloud/state-offline.svg", "theme/black/nextcloud/state-ok.svg", "theme/black/nextcloud/state-pause.svg", "theme/white/nextcloud/state-error.svg", "theme/white/nextcloud/state-info.svg", "theme/white/nextcloud/state-offline.svg", "theme/white/nextcloud/state-ok.svg", "theme/white/nextcloud/state-pause.svg", "theme/white/nextcloud/state-sync.svg", "theme/white/nextcloud/state-warning.svg"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2018-2025 Google LLC", "2026 Apollo Solution"]
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["theme/colored/state-error.svg", "theme/colored/state-offline.svg", "theme/colored/state-ok.svg", "theme/colored/state-pause.svg", "theme/colored/state-sync.svg", "theme/colored/state-warning.svg"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2018 Nextcloud GmbH and Nextcloud contributors", "2026 Apollo Solution"]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+[[annotations]]
+path = ["translations/client_pt_BR.ts"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2012 ownCloud Inc. and ownCloud translators, 2018 Nextcloud GmbH and Nextcloud translators", "2026 Apollo Solution"]
+SPDX-License-Identifier = "GPL-2.0-or-later"

@@ -1,6 +1,7 @@
 /*
  * SPDX-FileCopyrightText: 2017 Nextcloud GmbH and Nextcloud contributors
  * SPDX-FileCopyrightText: 2014 ownCloud GmbH
+ * SPDX-FileCopyrightText: 2026 Apollo Solution
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 

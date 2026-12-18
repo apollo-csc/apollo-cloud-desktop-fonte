@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2017 Nextcloud GmbH and Nextcloud contributors
 # SPDX-FileCopyrightText: 2012 ownCloud GmbH
+# SPDX-FileCopyrightText: 2026 Apollo Solution
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # keep the application name and short name the same or different for dev and prod build
@@ -84,6 +85,14 @@ endif()
 set( APPLICATION_ICON_SET   "SVG" )
 set( APPLICATION_SERVER_URL "" CACHE STRING "URL for the server to use. If entered, the UI field will be pre-filled with it" )
 set( APPLICATION_SERVER_URL_ENFORCE ON ) # If set and APPLICATION_SERVER_URL is defined, the server can only connect to the pre-defined URL
+
+# [apollo] GPL-2.0-or-later: link do app para o codigo-fonte desta versao (APOLLO-541).
+# O app aponta para <repositorio>/tree/<tag>; a tag padrao e v<MAJOR>.<MINOR>.<PATCH> (VERSION.cmake).
+set( APPLICATION_SOURCE_REPOSITORY_URL "https://github.com/apollo-csc/apollo-cloud-desktop-fonte" CACHE STRING "Public repository with the corresponding source code (GPL)" )
+# [apollo] APOLLO-541: tag do espelho com o codigo DESTE build. A v35.0.4 do espelho
+# e o build de 14/12/2026 (sem estes links); cada build distribuido ganha tag nova
+# aqui e linha nova em LICENCAS-TERCEIROS.md ("Revisoes das receitas").
+set( APPLICATION_SOURCE_TAG "v35.0.4-apollo.1" CACHE STRING "Tag of this version in APPLICATION_SOURCE_REPOSITORY_URL (empty = v<major>.<minor>.<patch>)" )
 set( APPLICATION_REV_DOMAIN "com.nextcloud.desktopclient" )
 set( APPLICATION_REV_DOMAIN_DBUS "desktopclient.nextcloud.com" )
 set( DEVELOPMENT_TEAM "NKUJUXUJ3B" CACHE STRING "Apple Development Team ID" )

@@ -1,6 +1,7 @@
 /*
  * SPDX-FileCopyrightText: 2016 Nextcloud GmbH and Nextcloud contributors
  * SPDX-FileCopyrightText: 2012 ownCloud GmbH
+ * SPDX-FileCopyrightText: 2026 Apollo Solution
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
@@ -691,9 +692,51 @@ QString Theme::aboutInfo() const
     return devString;
 }
 
+QString Theme::sourceCodeUrl() const
+{
+#ifdef APPLICATION_SOURCE_URL
+    return QStringLiteral(APPLICATION_SOURCE_URL);
+#else
+    return {};
+#endif
+}
+
+QString Theme::thirdPartyLicensesUrl() const
+{
+#ifdef APPLICATION_THIRD_PARTY_LICENSES_URL
+    return QStringLiteral(APPLICATION_THIRD_PARTY_LICENSES_URL);
+#else
+    return {};
+#endif
+}
+
+QString Theme::sourceCodeNotice() const
+{
+    const auto sourceUrl = sourceCodeUrl();
+    const auto licensesUrl = thirdPartyLicensesUrl();
+
+    if (sourceUrl.isEmpty()) {
+        //: %1 is the application name
+        return tr("<p>%1 is free software based on Nextcloud, licensed under the GNU GPL version 2.0 or any later version.</p>")
+            .arg(appNameGUI().toHtmlEscaped());
+    }
+
+    if (licensesUrl.isEmpty()) {
+        //: %1 is the application name, %2 is the URL of the source code of this exact version
+        return tr("<p>%1 is free software based on Nextcloud, licensed under the GNU GPL version 2.0 or any later version: <a href=\"%2\">source code of this version</a></p>")
+            .arg(appNameGUI().toHtmlEscaped(), sourceUrl.toHtmlEscaped());
+    }
+
+    //: %1 is the application name, %2 is the URL of the source code of this exact version, %3 is the URL of the third-party licenses
+    return tr("<p>%1 is free software based on Nextcloud, licensed under the GNU GPL version 2.0 or any later version: <a href=\"%2\">source code of this version</a> | <a href=\"%3\">third-party licenses</a></p>")
+        .arg(appNameGUI().toHtmlEscaped(), sourceUrl.toHtmlEscaped(), licensesUrl.toHtmlEscaped());
+}
+
 QString Theme::about() const
 {
-    const auto devString = developerStringInfo();
+    auto devString = developerStringInfo();
+
+    devString += sourceCodeNotice();
 
     return devString;
 }
@@ -705,6 +748,8 @@ QString Theme::aboutDetails() const
 
     devString += tr("<p>This release was supplied by %1.</p>")
               .arg(APPLICATION_VENDOR);
+
+    devString += sourceCodeNotice();
 
     devString += gitSHA1();
 

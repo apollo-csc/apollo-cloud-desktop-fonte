@@ -6312,6 +6312,24 @@ Servidor respondeu com erro: %2</translation>
         <source>&lt;p&gt;This release was supplied by %1.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Esta versão foi fornecida por %1.&lt;/p&gt;</translation>
     </message>
+    <message>
+        <location filename="../src/libsync/theme.cpp" line="719"/>
+        <source>&lt;p&gt;%1 is free software based on Nextcloud, licensed under the GNU GPL version 2.0 or any later version.&lt;/p&gt;</source>
+        <extracomment>%1 is the application name</extracomment>
+        <translation>&lt;p&gt;O %1 é software livre, baseado no Nextcloud, sob a licença GNU GPL versão 2.0 ou posterior.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <location filename="../src/libsync/theme.cpp" line="725"/>
+        <source>&lt;p&gt;%1 is free software based on Nextcloud, licensed under the GNU GPL version 2.0 or any later version: &lt;a href=&quot;%2&quot;&gt;source code of this version&lt;/a&gt;&lt;/p&gt;</source>
+        <extracomment>%1 is the application name, %2 is the URL of the source code of this exact version</extracomment>
+        <translation>&lt;p&gt;O %1 é software livre, baseado no Nextcloud, sob a licença GNU GPL versão 2.0 ou posterior: &lt;a href=&quot;%2&quot;&gt;código-fonte desta versão&lt;/a&gt;&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <location filename="../src/libsync/theme.cpp" line="730"/>
+        <source>&lt;p&gt;%1 is free software based on Nextcloud, licensed under the GNU GPL version 2.0 or any later version: &lt;a href=&quot;%2&quot;&gt;source code of this version&lt;/a&gt; | &lt;a href=&quot;%3&quot;&gt;third-party licenses&lt;/a&gt;&lt;/p&gt;</source>
+        <extracomment>%1 is the application name, %2 is the URL of the source code of this exact version, %3 is the URL of the third-party licenses</extracomment>
+        <translation>&lt;p&gt;O %1 é software livre, baseado no Nextcloud, sob a licença GNU GPL versão 2.0 ou posterior: &lt;a href=&quot;%2&quot;&gt;código-fonte desta versão&lt;/a&gt; | &lt;a href=&quot;%3&quot;&gt;licenças de terceiros&lt;/a&gt;&lt;/p&gt;</translation>
+    </message>
 </context>
 <context>
     <name>OCC::UnifiedSearchPeopleModel</name>

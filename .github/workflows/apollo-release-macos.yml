@@ -152,7 +152,7 @@ jobs:
           hdiutil create -volname "ApolloDrive" -srcfolder "$STAGE" -ov -format UDZO "$GITHUB_WORKSPACE/_dist/ApolloDrive-macOS.dmg"
           ls -lh "$GITHUB_WORKSPACE/_dist"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: apollo-cloud-macos-app
           path: ${{ github.workspace }}/_dist/**
@@ -160,7 +160,7 @@ jobs:
 
       - name: Upload craft logs (diagnostico)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: craft-logs
           path: ${{ github.workspace }}/${{ env.CRAFT_TARGET }}/logs/**
